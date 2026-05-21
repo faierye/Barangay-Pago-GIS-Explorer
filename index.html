@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Barangay Pago GIS Explorer</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.css" />
+
+  <style>
+    :root {
+      --glass: rgba(10, 14, 23, 0.78);
+      --glass-light: rgba(255,255,255,0.06);
+      --glass-border: rgba(255,255,255,0.10);
+      --accent1: #00d4aa;
+      --accent2: #6c63ff;
+      --accent3: #ff6b6b;
+      --text-primary: #f0f4ff;
+      --text-muted: rgba(200,210,230,0.6);
+      --panel-radius: 18px;
+      --shadow: 0 8px 32px rgba(0,0,0,0.45);
+      --glow: 0 0 20px rgba(0,212,170,0.25);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: #0a0e17;
+      color: var(--text-primary);
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ── MAP fills entire viewport ── */
+    #map {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      filter: brightness(0.88) saturate(1.1);
+    }
+
+    /* ── HEADER BAR ── */
+    #header {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 1100;
+      height: 60px;
+      background: var(--glass);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--glass-border);
+      overflow: visible;
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      gap: 16px;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+    }
+    .brand-icon {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--accent1), var(--accent2));
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: .95rem; color: #fff;
+      box-shadow: var(--glow);
+      flex-shrink: 0;
+    }
+    .brand-text { font-family: 'Space Grotesk', sans-serif; font-size: 1rem; font-weight: 700; color: var(--text-primary); }
+    .brand-sub { font-size: .68rem; color: var(--text-muted); font-weight: 400; font-family: 'Inter', sans-serif; }
+
+    .header-divider { width: 1px; height: 28px; background: var(--glass-border); }
+
+    /* Search bar in header */
+    .header-search {
+      flex: 1; max-width: 380px;
+      position: relative;
+    }
+    #search-input {
+      width: 100%;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid var(--glass-border);
+      border-radius: 30px;
+      padding: 7px 38px 7px 16px;
+      color: var(--text-primary);
+      font-size: .85rem;
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      transition: all .2s;
+    }
+    #search-input::placeholder { color: var(--text-muted); }
+    #search-input:focus {
+      border-color: var(--accent1);
+      background: rgba(0,212,170,0.07);
+      box-shadow: 0 0 0 3px rgba(0,212,170,0.12);
+    }
+    .search-btn {
+      position: absolute; right: 11px; top: 50%; transform: translateY(-50%);
+      background: none; border: none; color: var(--accent1); cursor: pointer;
+      font-size: .85rem; padding: 2px;
+    }
+    #search-dropdown {
+      position: absolute;
+      top: calc(100% + 8px); left: 0; right: 0;
+      background: rgba(10, 14, 23, 0.97);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--glass-border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: none;
+      box-shadow: var(--shadow);
+      z-index: 9999;
+    }
+    .s-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 14px; cursor: pointer;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      transition: background .15s;
+    }
+    .s-item:last-child { border-bottom: none; }
+    .s-item:hover { background: rgba(0,212,170,0.08); }
+    .s-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .s-name { font-size: .83rem; color: var(--text-primary); }
+    .s-cat { font-size: .72rem; color: var(--text-muted); margin-left: auto; }
+
+    /* Header right actions */
+    .header-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+    .hbtn {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--glass-border);
+      border-radius: 10px;
+      color: var(--text-primary);
+      padding: 6px 13px;
+      font-size: .78rem;
+      cursor: pointer;
+      display: flex; align-items: center; gap: 6px;
+      transition: all .2s;
+      font-family: 'Inter', sans-serif;
+    }
+    .hbtn:hover { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.2); }
+    .hbtn.active { background: rgba(0,212,170,0.15); border-color: var(--accent1); color: var(--accent1); }
+
+    /* ── STAT PILLS (top, below header) ── */
+    #stat-bar {
+      position: fixed;
+      top: 72px; left: 50%; transform: translateX(-50%);
+      z-index: 800;
+      display: flex; gap: 8px;
+      pointer-events: none;
+    }
+    .stat-pill {
+      background: var(--glass);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border);
+      border-radius: 30px;
+      padding: 5px 14px;
+      font-size: .73rem;
+      display: flex; align-items: center; gap: 6px;
+      white-space: nowrap;
+    }
+    .stat-pill .sp-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent1); box-shadow: 0 0 6px var(--accent1); }
+
+    /* ── LEFT PANEL (Layers + Legend) ── */
+    #left-panel {
+      position: fixed;
+      top: 72px; left: 16px;
+      z-index: 800;
+      width: 240px;
+      max-height: calc(100vh - 88px);
+      overflow-y: auto;
+      overflow-x: hidden;
+      display: flex; flex-direction: column; gap: 10px;
+      transition: transform .3s cubic-bezier(.4,0,.2,1), opacity .3s;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255,255,255,.2) transparent;
+    }
+    #left-panel::-webkit-scrollbar { width: 4px; }
+    #left-panel::-webkit-scrollbar-track { background: transparent; }
+    #left-panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,.2); border-radius: 2px; }
+    #left-panel.hidden { transform: translateX(-260px); opacity: 0; pointer-events: none; }
+
+    .glass-panel {
+      background: var(--glass);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--panel-radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      transform: translateZ(0);
+    }
+    .glass-panel img { filter: none !important; -webkit-filter: none !important; transform: translateZ(0); }
+
+    .panel-header {
+      padding: 12px 14px 8px;
+      display: flex; align-items: center; gap: 8px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+    .panel-header-icon {
+      width: 26px; height: 26px;
+      background: linear-gradient(135deg, var(--accent1), var(--accent2));
+      border-radius: 7px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: .65rem; color: #fff; flex-shrink: 0;
+    }
+    .panel-title { font-size: .78rem; font-weight: 600; color: var(--text-primary); letter-spacing: .03em; text-transform: uppercase; }
+
+    .panel-body { padding: 10px 12px; }
+
+    /* Layer toggles */
+    .layer-toggle {
+      display: flex; align-items: center; gap: 9px;
+      padding: 7px 8px; border-radius: 10px;
+      cursor: pointer; transition: background .15s;
+      margin-bottom: 2px;
+    }
+    .layer-toggle:hover { background: rgba(255,255,255,0.05); }
+    .layer-toggle input[type=checkbox] { display: none; }
+    .lt-switch {
+      width: 30px; height: 16px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 8px; position: relative;
+      flex-shrink: 0; transition: background .2s;
+    }
+    .lt-switch::after {
+      content: ''; position: absolute;
+      top: 2px; left: 2px;
+      width: 12px; height: 12px;
+      border-radius: 50%; background: rgba(255,255,255,0.4);
+      transition: transform .2s, background .2s;
+    }
+    .layer-toggle.on .lt-switch { background: var(--accent1); }
+    .layer-toggle.on .lt-switch::after { transform: translateX(14px); background: #fff; }
+    .lt-color { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .lt-label { font-size: .8rem; color: var(--text-muted); flex: 1; transition: color .2s; }
+    .layer-toggle.on .lt-label { color: var(--text-primary); }
+    .lt-count { font-size: .68rem; color: var(--text-muted); background: rgba(255,255,255,0.07); padding: 1px 6px; border-radius: 10px; }
+
+    /* Legend items */
+    .leg-item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; font-size: .78rem; color: var(--text-muted); }
+    .leg-icon { width: 20px; height: 20px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: .6rem; color: #fff; flex-shrink: 0; }
+
+    /* ── RIGHT PANEL (Location Info) ── */
+    #right-panel {
+      position: fixed;
+      top: 72px; right: 16px;
+      z-index: 800;
+      width: 270px;
+      transition: transform .35s cubic-bezier(.4,0,.2,1), opacity .35s;
+      transform: translateX(290px); opacity: 0;
+      pointer-events: none;
+    }
+    #right-panel.visible { transform: translateX(0); opacity: 1; pointer-events: all; }
+
+    .rp-close {
+      position: absolute; top: 10px; right: 10px;
+      background: rgba(0,0,0,0.45); border: none;
+      width: 28px; height: 28px; border-radius: 50%;
+      color: #fff; font-size: .8rem;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      transition: background .15s;
+      z-index: 10;
+    }
+    .rp-close:hover { background: rgba(255,100,100,0.7); color: #fff; }
+
+    .rp-img-wrap { width: 100%; height: 150px; overflow: hidden; border-radius: 14px 14px 0 0; background: linear-gradient(135deg, rgba(108,99,255,.3), rgba(0,212,170,.2)); display: flex; align-items: center; justify-content: center; }
+    .rp-img-wrap img { width: 100%; height: 100%; object-fit: cover; image-rendering: auto; filter: none; -webkit-filter: none; }
+    .rp-img-placeholder { font-size: 2.5rem; opacity: .3; }
+
+    .rp-body { padding: 14px; }
+    .rp-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 20px; font-size: .68rem; font-weight: 600; color: #fff; margin-bottom: 8px; }
+    .rp-name { font-family: 'Space Grotesk', sans-serif; font-size: 1.05rem; font-weight: 700; color: var(--text-primary); margin-bottom: 8px; line-height: 1.3; }
+    .rp-desc { font-size: .8rem; color: var(--text-muted); line-height: 1.65; }
+
+    .rp-coords {
+      margin-top: 12px; padding: 8px 10px;
+      background: rgba(255,255,255,0.04);
+      border-radius: 10px; border: 1px solid var(--glass-border);
+      display: flex; gap: 14px;
+    }
+    .coord-item { font-size: .7rem; color: var(--text-muted); }
+    .coord-item span { display: block; font-size: .75rem; color: var(--accent1); font-weight: 600; }
+
+    /* ── BASE MAP SWITCHER (bottom center) ── */
+    #basemap-bar {
+      position: fixed;
+      bottom: 22px; left: 50%; transform: translateX(-50%);
+      z-index: 800;
+      background: var(--glass);
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border);
+      border-radius: 30px;
+      padding: 5px 6px;
+      display: flex; gap: 4px;
+      box-shadow: var(--shadow);
+    }
+    .bm-btn {
+      background: transparent; border: none;
+      color: var(--text-muted); font-size: .75rem; font-family: 'Inter', sans-serif;
+      padding: 5px 14px; border-radius: 24px; cursor: pointer;
+      transition: all .2s; display: flex; align-items: center; gap: 6px;
+    }
+    .bm-btn:hover { color: var(--text-primary); background: rgba(255,255,255,0.06); }
+    .bm-btn.active { background: linear-gradient(135deg, var(--accent1), var(--accent2)); color: #fff; font-weight: 600; }
+
+    /* ── ZOOM CONTROL (override Leaflet) ── */
+    .leaflet-control-zoom {
+      border: none !important;
+      box-shadow: var(--shadow) !important;
+    }
+    .leaflet-control-zoom a {
+      background: var(--glass) !important;
+      backdrop-filter: blur(18px) !important;
+      color: var(--text-primary) !important;
+      border: 1px solid var(--glass-border) !important;
+      font-size: 1rem !important;
+      width: 32px !important; height: 32px !important;
+      line-height: 32px !important;
+      transition: background .15s !important;
+    }
+    .leaflet-control-zoom a:hover { background: rgba(0,212,170,0.2) !important; color: var(--accent1) !important; }
+    .leaflet-control-zoom-in { border-radius: 10px 10px 0 0 !important; }
+    .leaflet-control-zoom-out { border-radius: 0 0 10px 10px !important; }
+    .leaflet-top { margin-top: 68px !important; }
+
+    /* ── POPUPS ── */
+    .leaflet-popup-content-wrapper {
+      background: rgba(10,14,23,0.95) !important;
+      backdrop-filter: blur(20px) !important;
+      border: 1px solid var(--glass-border) !important;
+      border-radius: 16px !important;
+      box-shadow: var(--shadow) !important;
+      color: var(--text-primary) !important;
+      padding: 0 !important;
+    }
+    .leaflet-popup-content { margin: 0 !important; }
+    .leaflet-popup-tip { background: rgba(10,14,23,0.95) !important; }
+    .leaflet-popup-close-button {
+      color: #fff !important;
+      top: 8px !important; right: 10px !important;
+      font-size: 1.1rem !important;
+      background: rgba(255,100,100,0.25) !important;
+      border-radius: 50% !important;
+      width: 22px !important; height: 22px !important;
+      display: flex !important; align-items: center !important; justify-content: center !important;
+      line-height: 1 !important;
+    }
+    .leaflet-popup-close-button:hover { background: rgba(255,100,100,0.55) !important; color: #ff6b6b !important; }
+    .leaflet-marker-pane, .leaflet-shadow-pane, .leaflet-overlay-pane { z-index: 400 !important; }
+    .leaflet-pane { z-index: 400 !important; }
+    .leaflet-top, .leaflet-bottom { z-index: 500 !important; }
+
+    .pu-inner { padding: 14px 16px 12px; min-width: 200px; }
+    .pu-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 20px; font-size: .65rem; font-weight: 600; color: #fff; margin-bottom: 7px; }
+    .pu-name { font-family: 'Space Grotesk', sans-serif; font-size: .95rem; font-weight: 700; color: var(--text-primary); margin-bottom: 6px; }
+    .pu-desc { font-size: .77rem; color: rgba(200,210,230,0.7); line-height: 1.55; }
+    .pu-more {
+      margin-top: 10px; width: 100%;
+      background: linear-gradient(135deg, rgba(0,212,170,.15), rgba(108,99,255,.15));
+      border: 1px solid rgba(0,212,170,.3);
+      border-radius: 8px; color: var(--accent1);
+      font-size: .75rem; padding: 6px; cursor: pointer;
+      font-family: 'Inter', sans-serif;
+      transition: all .2s; display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .pu-more:hover { background: linear-gradient(135deg, rgba(0,212,170,.25), rgba(108,99,255,.25)); }
+
+    /* ── CUSTOM MARKERS ── */
+    .mk-pin {
+      width: 36px; height: 36px;
+      border-radius: 50% 50% 50% 4px;
+      transform: rotate(-45deg);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 14px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.2);
+      transition: transform .15s;
+    }
+    .mk-pin i { transform: rotate(45deg); font-size: .82rem; color: #fff; }
+
+    /* ── SCALE (override) ── */
+    .geojson-tooltip {
+      background: rgba(10,14,23,0.9) !important;
+      border: 1px solid rgba(255,255,255,0.15) !important;
+      color: #f0f4ff !important;
+      font-size: .72rem !important;
+      border-radius: 6px !important;
+      padding: 3px 8px !important;
+      box-shadow: 0 2px 8px rgba(0,0,0,.4) !important;
+    }
+    .leaflet-control-scale-line {
+      background: var(--glass) !important;
+      backdrop-filter: blur(10px) !important;
+      border: 1px solid var(--glass-border) !important;
+      border-top: 2px solid var(--accent1) !important;
+      color: var(--text-primary) !important;
+      font-size: .65rem !important;
+      padding: 2px 6px !important;
+      border-radius: 0 0 6px 6px !important;
+    }
+
+    /* ── PULSE ANIMATION on active markers ── */
+    @keyframes pulse-ring {
+      0%   { transform: rotate(45deg) scale(1); box-shadow: 0 0 0 0 rgba(0,212,170,.5); }
+      70%  { transform: rotate(45deg) scale(1.05); box-shadow: 0 0 0 10px rgba(0,212,170,0); }
+      100% { transform: rotate(45deg) scale(1); box-shadow: 0 0 0 0 rgba(0,212,170,0); }
+    }
+    .mk-pin.pulse { animation: pulse-ring 1.8s ease infinite; }
+
+
+    /* ── ROUTING PANEL ── */
+    .leaflet-routing-container {
+      background: rgba(10, 14, 23, 0.95) !important;
+      backdrop-filter: blur(18px) !important;
+      border: 1px solid rgba(255,255,255,0.10) !important;
+      border-radius: 14px !important;
+      color: #f0f4ff !important;
+      font-family: 'Inter', sans-serif !important;
+      font-size: .8rem !important;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.5) !important;
+      min-width: 260px !important;
+      max-height: 50vh !important;
+      overflow-y: auto !important;
+      margin-top: 8px !important;
+      margin-right: 8px !important;
+    }
+    .leaflet-routing-container h2 {
+      color: #00d4aa !important;
+      font-size: .75rem !important;
+      font-family: 'Inter', sans-serif !important;
+      padding: 10px 14px 6px !important;
+      margin: 0 !important;
+      border-bottom: 1px solid rgba(255,255,255,0.07) !important;
+    }
+    .leaflet-routing-container h3 {
+      color: rgba(200,210,230,0.5) !important;
+      font-size: .7rem !important;
+      font-weight: 400 !important;
+      padding: 4px 14px !important;
+      margin: 0 !important;
+    }
+    .leaflet-routing-alt table {
+      color: #f0f4ff !important;
+      font-size: .75rem !important;
+      padding: 0 10px !important;
+      width: 100% !important;
+    }
+    .leaflet-routing-alt td {
+      padding: 4px 6px !important;
+      border-bottom: 1px solid rgba(255,255,255,0.04) !important;
+      color: rgba(200,210,230,0.8) !important;
+    }
+    .leaflet-routing-alt td:first-child { color: #00d4aa !important; font-weight: 600 !important; }
+    .leaflet-routing-geocoder input {
+      background: rgba(255,255,255,0.07) !important;
+      border: 1px solid rgba(255,255,255,0.12) !important;
+      border-radius: 8px !important;
+      color: #f0f4ff !important;
+      padding: 5px 10px !important;
+      font-family: 'Inter', sans-serif !important;
+    }
+    .leaflet-routing-collapse-btn {
+      color: #00d4aa !important;
+      background: rgba(0,212,170,0.1) !important;
+      border-radius: 50% !important;
+    }
+
+    /* ── ROUTE DROPDOWNS ── */
+    #route-from, #route-to { appearance: auto; }
+    #route-from option, #route-to option {
+      background: #1a1f2e;
+      color: #f0f4ff;
+    }
+
+    /* ── SCROLLBAR ── */
+    ::-webkit-scrollbar { width: 4px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); border-radius: 4px; }
+
+    /* ── MOBILE ── */
+    @media (max-width: 640px) {
+      #header { padding: 0 10px; gap: 8px; }
+      .brand-text, .brand-sub { display: none; }
+      .header-search { max-width: none; flex: 1; }
+      #stat-bar { display: none; }
+
+      /* Left panel — slides up from bottom */
+      #left-panel {
+        top: auto; bottom: 130px;
+        left: 8px; right: 8px;
+        width: auto;
+        max-height: 220px;
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      #left-panel .glass-panel { flex: 1; min-width: 140px; }
+
+      /* Right info panel — full width */
+      #right-panel {
+        top: auto; bottom: 130px;
+        left: 8px; right: 8px;
+        width: auto;
+      }
+
+      /* Route panel — full width below header */
+      #route-panel {
+        top: 68px;
+        left: 8px; right: 8px;
+        width: auto !important;
+      }
+
+      /* Basemap bar — stays at bottom */
+      #basemap-bar { bottom: 10px; }
+
+      /* Hide button labels, keep icons */
+      .hbtn span { display: none; }
+
+      /* Routing directions panel — full width at bottom */
+      .leaflet-routing-container {
+        left: 8px !important;
+        right: 8px !important;
+        bottom: 130px !important;
+        top: auto !important;
+        width: auto !important;
+        min-width: unset !important;
+        max-height: 35vh !important;
+        margin: 0 !important;
+        border-radius: 14px !important;
+      }
+
+      /* Zoom control — push below header */
+      .leaflet-top.leaflet-right { margin-top: 68px !important; }
+
+      /* Popups — wider on mobile */
+      .leaflet-popup-content-wrapper { max-width: 90vw !important; }
+    }
+
+    /* ── LOADER ── */
+    #loader {
+      position: fixed; inset: 0; z-index: 9999;
+      background: #0a0e17;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 18px;
+      transition: opacity .5s;
+    }
+    #loader.done { opacity: 0; pointer-events: none; }
+    .loader-logo {
+      width: 60px; height: 60px;
+      background: linear-gradient(135deg, var(--accent1), var(--accent2));
+      border-radius: 18px; display: flex; align-items: center; justify-content: center;
+      font-size: 1.8rem; color: #fff;
+      box-shadow: 0 0 40px rgba(0,212,170,.4);
+    }
+    .loader-text { font-family: 'Space Grotesk', sans-serif; font-size: 1.1rem; color: var(--text-muted); }
+    .loader-bar { width: 180px; height: 3px; background: rgba(255,255,255,.1); border-radius: 3px; overflow: hidden; }
+    .loader-fill { height: 100%; background: linear-gradient(90deg, var(--accent1), var(--accent2)); border-radius: 3px; animation: load-anim .8s ease forwards; }
+    @keyframes load-anim { from { width: 0; } to { width: 100%; } }
+  </style>
+</head>
+<body>
+
+<!-- Loader -->
+<div id="loader">
+  <div class="loader-logo"><i class="fas fa-map-location-dot"></i></div>
+  <div class="loader-text">Loading GIS Explorer…</div>
+  <div class="loader-bar"><div class="loader-fill"></div></div>
+</div>
+
+<!-- Map -->
+<div id="map"></div>
+
+<!-- Header -->
+<header id="header">
+  <div class="header-brand">
+    <div class="brand-icon"><i class="fas fa-map-location-dot"></i></div>
+    <div>
+      <div class="brand-text">Barangay Pago GIS Explorer</div>
+      <div class="brand-sub">Interactive Mapping System</div>
+    </div>
+  </div>
+
+  <div class="header-divider"></div>
+
+  <div class="header-search">
+    <input id="search-input" type="text" placeholder="Search locations…" autocomplete="off" />
+    <button class="search-btn"><i class="fas fa-search"></i></button>
+    <div id="search-dropdown"></div>
+  </div>
+
+  <div class="header-actions">
+    <button class="hbtn active" id="btn-layers" onclick="togglePanel()">
+      <i class="fas fa-layer-group"></i><span>Layers</span>
+    </button>
+    <button class="hbtn" id="btn-route" onclick="toggleRoutePanel()">
+      <i class="fas fa-route"></i><span>Route</span>
+    </button>
+  </div>
+</header>
+
+<!-- Stat pills -->
+<div id="stat-bar">
+  <div class="stat-pill"><div class="sp-dot"></div> <span id="stat-total">0 Locations</span></div>
+  <div class="stat-pill" style="--accent1:#6c63ff"><div class="sp-dot" style="background:#6c63ff;box-shadow:0 0 6px #6c63ff"></div> <span id="stat-cats">0 Categories</span></div>
+</div>
+
+<!-- Left Panel -->
+<div id="left-panel">
+
+  <!-- Layers -->
+  <div class="glass-panel">
+    <div class="panel-header">
+      <div class="panel-header-icon"><i class="fas fa-layer-group"></i></div>
+      <div class="panel-title">Layers</div>
+    </div>
+    <div class="panel-body" id="layer-container"></div>
+  </div>
+
+  <!-- Legend -->
+  <div class="glass-panel">
+    <div class="panel-header">
+      <div class="panel-header-icon" style="background:linear-gradient(135deg,#ff6b6b,#f9a825)"><i class="fas fa-circle-dot"></i></div>
+      <div class="panel-title">Legend</div>
+    </div>
+    <div class="panel-body" id="legend-container"></div>
+  </div>
+
+</div>
+
+<!-- Right Info Panel -->
+<div id="right-panel">
+  <div class="glass-panel">
+    <button class="rp-close" id="rp-close"><i class="fas fa-times"></i></button>
+    <div class="rp-img-wrap" id="rp-img-wrap">
+      <div class="rp-img-placeholder"><i class="fas fa-map-pin"></i></div>
+    </div>
+    <div class="rp-body">
+      <div id="rp-badge" class="rp-badge"></div>
+      <div id="rp-name" class="rp-name"></div>
+      <div id="rp-desc" class="rp-desc"></div>
+      <div class="rp-coords">
+        <div class="coord-item">Latitude<span id="rp-lat">—</span></div>
+        <div class="coord-item">Longitude<span id="rp-lng">—</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Route Panel -->
+<div id="route-panel" class="glass-panel" style="
+  position:fixed; top:72px; right:16px; z-index:900;
+  width:270px; display:none; flex-direction:column; gap:0;
+">
+  <div class="panel-header" style="justify-content:space-between;">
+    <div style="display:flex;align-items:center;gap:8px;">
+      <div class="panel-header-icon"><i class="fas fa-route"></i></div>
+      <div class="panel-title">Route</div>
+    </div>
+    <button onclick="closeRoutePanel()" style="
+      background:rgba(255,100,100,0.2); border:none; border-radius:50%;
+      width:24px; height:24px; color:#ff6b6b; cursor:pointer;
+      display:flex; align-items:center; justify-content:center; font-size:.75rem;
+    "><i class="fas fa-times"></i></button>
+  </div>
+  <div class="panel-body" style="display:flex;flex-direction:column;gap:8px;">
+    <div>
+      <div style="font-size:.68rem;color:var(--text-muted);margin-bottom:4px;">From</div>
+      <select id="route-from" style="
+        width:100%; background:#1a1f2e; border:1px solid var(--glass-border);
+        border-radius:8px; color:#f0f4ff; padding:6px 10px;
+        font-size:.78rem; font-family:'Inter',sans-serif; outline:none;
+      ">
+        <option value="">— Select location —</option>
+      </select>
+    </div>
+    <div>
+      <div style="font-size:.68rem;color:var(--text-muted);margin-bottom:4px;">To</div>
+      <select id="route-to" style="
+        width:100%; background:#1a1f2e; border:1px solid var(--glass-border);
+        border-radius:8px; color:#f0f4ff; padding:6px 10px;
+        font-size:.78rem; font-family:'Inter',sans-serif; outline:none;
+      ">
+        <option value="">— Select location —</option>
+      </select>
+    </div>
+    <button onclick="calcPointRoute()" style="
+      width:100%; background:linear-gradient(135deg,rgba(0,212,170,.2),rgba(108,99,255,.2));
+      border:1px solid rgba(0,212,170,.4); border-radius:8px;
+      color:var(--accent1); font-size:.78rem; padding:7px;
+      cursor:pointer; font-family:'Inter',sans-serif;
+      display:flex; align-items:center; justify-content:center; gap:6px;
+    "><i class="fas fa-arrow-right"></i> Get Route</button>
+    <div id="route-info" style="font-size:.75rem;color:var(--text-muted);text-align:center;min-height:16px;"></div>
+  </div>
+</div>
+
+<!-- Base map bar -->
+<div id="basemap-bar">
+  <button class="bm-btn active" data-bm="street"><i class="fas fa-road"></i> Street</button>
+  <button class="bm-btn" data-bm="satellite"><i class="fas fa-satellite"></i> Satellite</button>
+  <button class="bm-btn" data-bm="topo"><i class="fas fa-mountain"></i> Topo</button>
+  <button class="bm-btn" data-bm="dark"><i class="fas fa-moon"></i> Dark</button>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.js"></script>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  DATA
+// ═══════════════════════════════════════════════════════════
+
+const BARANGAY_CENTER = [11.1061095, 125.0020236];
+const DEFAULT_ZOOM    = 15;
+
+const CATEGORIES = [
+  { id: 'government',  label: 'Government Office',   color: '#4fc3f7', icon: 'fa-landmark' },
+  { id: 'school',      label: 'School / Education',  color: '#ce93d8', icon: 'fa-school' },
+  { id: 'health',      label: 'Health Center',       color: '#ef9a9a', icon: 'fa-kit-medical' },
+  { id: 'evacuation',  label: 'Evacuation Center',   color: '#ffb74d', icon: 'fa-person-shelter' },
+  { id: 'tourism',     label: 'Tourism Spot',        color: '#a5d6a7', icon: 'fa-camera' },
+  { id: 'commercial',  label: 'Commercial / Market', color: '#fff176', icon: 'fa-store' },
+  { id: 'church',      label: 'Church / Chapel',     color: '#ffcc80', icon: 'fa-church' },
+  { id: 'sports',      label: 'Sports / Recreation', color: '#80deea', icon: 'fa-futbol' },
+  { id: 'community',   label: 'Community / Village', color: '#f48fb1', icon: 'fa-house-chimney-user' },
+];
+
+const LOCATIONS = [
+  { id:1,  name:'Pago Barangay Hall',  category:'government', lat:11.10620, lng:125.00208, description:'The main government building of Barangay Pago where official transactions, community meetings, and public services are conducted.', image: 'images/hall.jpg' },
+  { id:2, name:'Sacred Heart of Jesus Chapel', category:'church',     lat:11.10518, lng:125.00247, description:'A chapel dedicated to the Sacred Heart of Jesus, serving the spiritual needs of the residents of Barangay Pago, Tanauan, Leyte.', image: 'images/chapel.png' },
+  { id:3, name:'SOS Childrens Village Chapel',              category:'church',     lat:11.10708, lng:125.00264, description:'A Catholic chapel serving the religious community of Barangay Pago, Tanauan, Leyte.' },
+  { id:4, name:'Berean Bible Baptist Church',  category:'church',     lat:11.10852, lng:125.00838, description:'Berean Bible Baptist Church serving the Protestant community of Barangay Pago, Tanauan, Leyte.', image: 'images/baptist.jpg' },
+  { id:5, name:'SOS Village Pago',             category:'community',  lat:11.10755, lng:125.00278, description:'SOS Children\'s Village providing family-based care and support for children in need in Barangay Pago, Tanauan, Leyte.', image: 'images/sos.png' },
+  { id:6, name:'GK Village Pago',              category:'community',  lat:11.10222, lng:125.00145, description:'Gawad Kalinga (GK) Village — a community development project providing decent homes and livelihood programs for underprivileged families in Barangay Pago.' },
+  { id:7, name:'Pago Basketball Court',        category:'sports',     lat:11.10601, lng:125.00213, description:'The barangay basketball court serving as the main venue for sports activities, community tournaments, and recreational events in Barangay Pago.', image: 'images/basketball.png' },
+  { id:8, name:'GK Village Covered Court',        category:'sports',     lat:11.10212, lng:125.00154, description:'A covered multi-purpose court inside GK Village Pago used for basketball games, community events, and recreational activities.' },
+  { id:9, name:'RCP Enterprises',                  category:'commercial', lat:11.10728, lng:125.00588, description:'A commercial establishment in Barangay Pago, Tanauan, Leyte providing goods and services to the local community.', image: 'images/enterprises.png' },
+  { id:10, name:'ERG Fuels',                        category:'commercial', lat:11.10727, lng:125.00658, description:'A fuel station in Barangay Pago, Tanauan, Leyte serving motorists and residents with petroleum products.', image: 'images/fuels.jpg' },
+  { id:11, name:'Eco Oil',                          category:'commercial', lat:11.10617, lng:125.00456, description:'A fuel and oil station in Barangay Pago, Tanauan, Leyte providing petroleum products to motorists and residents.', image: 'images/ecooil.jpg' },
+  { id:12, name:'Warehouse',                         category:'commercial', lat:11.10779, lng:125.00790, description:'A storage warehouse in Barangay Pago used for keeping goods, supplies, and equipment. It serves as a key facility for the distribution and safekeeping of commodities for local businesses and community needs.',image: 'images/warehouse.png' },
+  { id:13, name:'Multipurpose Hall',                 category:'government', lat:11.10205, lng:125.00174, description:'A multipurpose hall in Barangay Pago serving as a venue for community assemblies, livelihood trainings, disaster response operations, and other official barangay activities.' },
+];
+
+// ═══════════════════════════════════════════════════════════
+//  MAP INIT
+// ═══════════════════════════════════════════════════════════
+
+const map = L.map('map', { zoomControl: false }).setView(BARANGAY_CENTER, DEFAULT_ZOOM);
+
+L.control.zoom({ position: 'topright' }).addTo(map);
+L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
+
+const TILES = {
+  street:    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'© OpenStreetMap' }),
+  satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom:19, attribution:'© Esri' }),
+  topo:      L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom:17, attribution:'© OpenTopoMap' }),
+  dark:      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom:19, attribution:'© CARTO' }),
+};
+TILES.street.addTo(map);
+
+let currentBase = 'street';
+document.querySelectorAll('.bm-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const bm = btn.dataset.bm;
+    if (bm === currentBase) return;
+    map.removeLayer(TILES[currentBase]);
+    TILES[bm].addTo(map);
+    currentBase = bm;
+    document.querySelectorAll('.bm-btn').forEach(b => b.classList.toggle('active', b.dataset.bm === bm));
+  });
+});
+
+// ═══════════════════════════════════════════════════════════
+//  MARKERS
+// ═══════════════════════════════════════════════════════════
+
+function getCat(id) {
+  return CATEGORIES.find(c => c.id === id) || {
+    label: id,
+    color: '#aaa',
+    icon: 'fa-location-dot'
+  };
+}
+
+function makeIcon(cat, pulse = false) {
+  return L.divIcon({
+    className: '',
+    html: `
+      <div class="mk-pin${pulse ? ' pulse' : ''}" style="background:${cat.color}">
+        <i class="fas ${cat.icon}"></i>
+      </div>
+    `,
+    iconSize: [36, 36],
+    iconAnchor: [18, 36],
+    popupAnchor: [0, -38],
+  });
+}
+
+const layerGroups = {};
+
+CATEGORIES.forEach(cat => {
+  layerGroups[cat.id] = L.markerClusterGroup({
+    showCoverageOnHover: false,
+    maxClusterRadius: 50
+  });
+
+  map.addLayer(layerGroups[cat.id]);
+});
+
+// ROUTING VARIABLES
+let routingControl = null;
+let userLocation = null;
+
+// GET USER LOCATION
+map.locate({
+  setView: false,
+  maxZoom: 16,
+  enableHighAccuracy: true
+});
+
+map.on('locationfound', function(e) {
+  userLocation = e.latlng;
+
+  L.circleMarker(userLocation, {
+    radius: 8,
+    fillColor: "#00d4aa",
+    color: "#ffffff",
+    weight: 3,
+    fillOpacity: 1
+  })
+  .addTo(map)
+  .bindPopup("You are here");
+});
+
+map.on('locationerror', function() {
+  console.log("Location access denied.");
+});
+
+// ROUTE FUNCTION
+function routeToLocation(id) {
+
+  const loc = LOCATIONS.find(l => l.id === id);
+
+  if (!loc) return;
+
+  if (!userLocation) {
+    alert("Please allow location access first.");
+    return;
+  }
+
+  // REMOVE OLD ROUTE
+  if (routingControl) {
+    map.removeControl(routingControl);
+  }
+
+  routingControl = L.Routing.control({
+
+    waypoints: [
+      L.latLng(userLocation.lat, userLocation.lng),
+      L.latLng(loc.lat, loc.lng)
+    ],
+
+    lineOptions: {
+      styles: [{
+        color: '#00d4aa',
+        opacity: 0.9,
+        weight: 6
+      }]
+    },
+
+    routeWhileDragging: false,
+    draggableWaypoints: false,
+    addWaypoints: false,
+    fitSelectedRoutes: true,
+    showAlternatives: false,
+
+    createMarker: function() {
+      return null;
+    }
+
+  }).addTo(map);
+
+  routingControl.on('routesfound', () => { addRoutingCloseBtn(); });
+
+  focusLocation(id);
+}
+
+function addRoutingCloseBtn() {
+  setTimeout(() => {
+    const container = document.querySelector('.leaflet-routing-container');
+    if (!container || container.querySelector('.routing-close-btn')) return;
+    const btn = document.createElement('button');
+    btn.className = 'routing-close-btn';
+    btn.innerHTML = '<i class="fas fa-times"></i>';
+    btn.title = 'Close';
+    btn.style.cssText = `
+      position:absolute; top:8px; right:8px;
+      background:rgba(255,100,100,0.25); border:none; border-radius:50%;
+      width:24px; height:24px; color:#ff6b6b; cursor:pointer;
+      display:flex; align-items:center; justify-content:center; font-size:.72rem;
+      z-index:10; transition:background .15s;
+    `;
+    btn.onmouseenter = () => btn.style.background = 'rgba(255,100,100,0.55)';
+    btn.onmouseleave = () => btn.style.background = 'rgba(255,100,100,0.25)';
+    btn.onclick = () => {
+      if (routingControl) { map.removeControl(routingControl); routingControl = null; }
+      const info = document.getElementById('route-info');
+      if (info) info.textContent = '';
+    };
+    container.style.position = 'relative';
+    container.appendChild(btn);
+  }, 300);
+}
+
+// POINT-TO-POINT ROUTING
+function toggleRoutePanel() {
+  const panel = document.getElementById('route-panel');
+  const btn = document.getElementById('btn-route');
+  const isOpen = panel.style.display === 'flex';
+  panel.style.display = isOpen ? 'none' : 'flex';
+  btn.classList.toggle('active', !isOpen);
+
+  if (!isOpen) {
+    const fromSel = document.getElementById('route-from');
+    const toSel   = document.getElementById('route-to');
+    fromSel.innerHTML = '<option value="">— Select location —</option>';
+    toSel.innerHTML   = '<option value="">— Select location —</option>';
+    LOCATIONS.forEach(l => {
+      fromSel.innerHTML += `<option value="${l.id}">${l.name}</option>`;
+      toSel.innerHTML   += `<option value="${l.id}">${l.name}</option>`;
+    });
+  }
+}
+
+function closeRoutePanel() {
+  document.getElementById('route-panel').style.display = 'none';
+  document.getElementById('btn-route').classList.remove('active');
+  if (routingControl) { map.removeControl(routingControl); routingControl = null; }
+  document.getElementById('route-info').textContent = '';
+}
+
+function calcPointRoute() {
+  const fromId = parseInt(document.getElementById('route-from').value);
+  const toId   = parseInt(document.getElementById('route-to').value);
+  const info   = document.getElementById('route-info');
+
+  if (!fromId || !toId) { info.textContent = 'Please select both locations.'; return; }
+  if (fromId === toId)  { info.textContent = 'Please select two different locations.'; return; }
+
+  const from = LOCATIONS.find(l => l.id === fromId);
+  const to   = LOCATIONS.find(l => l.id === toId);
+
+  if (routingControl) { map.removeControl(routingControl); routingControl = null; }
+
+  info.textContent = 'Calculating route…';
+
+  routingControl = L.Routing.control({
+    waypoints: [ L.latLng(from.lat, from.lng), L.latLng(to.lat, to.lng) ],
+    lineOptions: { styles: [{ color: '#00d4aa', opacity: 0.9, weight: 6 }] },
+    routeWhileDragging: false,
+    draggableWaypoints: false,
+    addWaypoints: false,
+    fitSelectedRoutes: true,
+    showAlternatives: false,
+    show: false,
+    createMarker: () => null,
+  }).addTo(map);
+
+  routingControl.on('routesfound', e => {
+    const r = e.routes[0].summary;
+    const km = (r.totalDistance / 1000).toFixed(2);
+    const min = Math.ceil(r.totalTime / 60);
+    info.textContent = `${km} km · ~${min} min`;
+    addRoutingCloseBtn();
+  });
+
+  routingControl.on('routingerror', () => {
+    info.textContent = 'Route not found. Try different locations.';
+  });
+}
+
+// CREATE MARKERS
+LOCATIONS.forEach(loc => {
+
+  const cat = getCat(loc.category);
+
+  const mk = L.marker(
+    [loc.lat, loc.lng],
+    {
+      icon: makeIcon(cat),
+      title: loc.name
+    }
+  );
+
+  mk.bindPopup(`
+    <div class="pu-inner">
+
+      <div class="pu-badge"
+        style="
+          background:${cat.color}20;
+          color:${cat.color};
+          border:1px solid ${cat.color}40
+        ">
+        <i class="fas ${cat.icon}"></i>
+        ${cat.label}
+      </div>
+
+      <div class="pu-name">
+        ${loc.name}
+      </div>
+
+      <div class="pu-desc">
+        ${loc.description.slice(0,100)}…
+      </div>
+
+      <button class="pu-more"
+        onclick="showInfo(${loc.id})">
+
+        <i class="fas fa-arrow-right"></i>
+        View full details
+      </button>
+
+      <button class="pu-more"
+        onclick="routeToLocation(${loc.id})">
+
+        <i class="fas fa-route"></i>
+        Route Here
+      </button>
+
+    </div>
+  `, {
+    maxWidth: 240
+  });
+
+  mk._locId = loc.id;
+
+  layerGroups[loc.category].addLayer(mk);
+
+  loc._marker = mk;
+});
+
+// ═══════════════════════════════════════════════════════════
+//  SIDEBAR PANELS
+// ═══════════════════════════════════════════════════════════
+
+// Stats
+document.getElementById('stat-total').textContent = LOCATIONS.length + ' Locations';
+const activeCats = [...new Set(LOCATIONS.map(l => l.category))];
+document.getElementById('stat-cats').textContent = activeCats.length + ' Categories';
+
+// Layer toggles
+const layerContainer = document.getElementById('layer-container');
+CATEGORIES.forEach(cat => {
+  if (!LOCATIONS.some(l => l.category === cat.id)) return;
+  const count = LOCATIONS.filter(l => l.category === cat.id).length;
+  const div = document.createElement('div');
+  div.className = 'layer-toggle on';
+  div.innerHTML = `
+    <input type="checkbox" id="lc-${cat.id}" checked />
+    <label class="lt-switch" for="lc-${cat.id}"></label>
+    <span class="lt-color" style="background:${cat.color};box-shadow:0 0 6px ${cat.color}80"></span>
+    <span class="lt-label">${cat.label}</span>
+    <span class="lt-count">${count}</span>
+  `;
+  const cb = div.querySelector('input');
+  div.addEventListener('click', e => {
+    if (e.target.tagName === 'INPUT') return;
+    cb.checked = !cb.checked;
+    cb.dispatchEvent(new Event('change'));
+  });
+  cb.addEventListener('change', () => {
+    if (cb.checked) { map.addLayer(layerGroups[cat.id]); div.classList.add('on'); }
+    else            { map.removeLayer(layerGroups[cat.id]); div.classList.remove('on'); }
+  });
+  layerContainer.appendChild(div);
+});
+
+// Legend
+const legendContainer = document.getElementById('legend-container');
+CATEGORIES.forEach(cat => {
+  if (!LOCATIONS.some(l => l.category === cat.id)) return;
+  const div = document.createElement('div');
+  div.className = 'leg-item';
+  div.innerHTML = `<span class="leg-icon" style="background:${cat.color}30;border:1px solid ${cat.color}60;color:${cat.color}"><i class="fas ${cat.icon}"></i></span>${cat.label}`;
+  legendContainer.appendChild(div);
+});
+
+// Toggle left panel
+let panelVisible = true;
+function togglePanel() {
+  panelVisible = !panelVisible;
+  document.getElementById('left-panel').classList.toggle('hidden', !panelVisible);
+  document.getElementById('btn-layers').classList.toggle('active', panelVisible);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  RIGHT INFO PANEL
+// ═══════════════════════════════════════════════════════════
+
+function showInfo(id) {
+  const loc = LOCATIONS.find(l => l.id === id);
+  if (!loc) return;
+  const cat = getCat(loc.category);
+
+  document.getElementById('rp-badge').innerHTML = `<i class="fas ${cat.icon}"></i> ${cat.label}`;
+  document.getElementById('rp-badge').style.cssText = `background:${cat.color}25;color:${cat.color};border:1px solid ${cat.color}50`;
+  document.getElementById('rp-name').textContent = loc.name;
+  document.getElementById('rp-desc').textContent = loc.description;
+  document.getElementById('rp-lat').textContent  = loc.lat.toFixed(4) + '°';
+  document.getElementById('rp-lng').textContent  = loc.lng.toFixed(4) + '°';
+
+  const imgWrap = document.getElementById('rp-img-wrap');
+  if (loc.image) {
+    imgWrap.innerHTML = `<img src="${loc.image}" alt="${loc.name}" />`;
+  } else {
+    imgWrap.innerHTML = `<div class="rp-img-placeholder" style="color:${cat.color}"><i class="fas ${cat.icon}"></i></div>`;
+    imgWrap.style.background = `linear-gradient(135deg, ${cat.color}22, ${cat.color}08)`;
+  }
+
+  document.getElementById('right-panel').classList.add('visible');
+}
+
+document.getElementById('rp-close').addEventListener('click', () => {
+  document.getElementById('right-panel').classList.remove('visible');
+});
+
+// ═══════════════════════════════════════════════════════════
+//  SEARCH
+// ═══════════════════════════════════════════════════════════
+
+const searchInput    = document.getElementById('search-input');
+const searchDropdown = document.getElementById('search-dropdown');
+
+searchInput.addEventListener('input', () => {
+  const q = searchInput.value.trim().toLowerCase();
+  searchDropdown.innerHTML = '';
+  if (!q) { searchDropdown.style.display = 'none'; return; }
+
+  const hits = LOCATIONS.filter(l => l.name.toLowerCase().includes(q) || l.description.toLowerCase().includes(q));
+  searchDropdown.style.display = 'block';
+
+  if (!hits.length) {
+    searchDropdown.innerHTML = '<div class="s-item" style="color:rgba(200,210,230,.5)">No results found</div>';
+    return;
+  }
+  hits.forEach(loc => {
+    const cat = getCat(loc.category);
+    const d = document.createElement('div');
+    d.className = 's-item';
+    d.innerHTML = `<span class="s-dot" style="background:${cat.color}"></span><span class="s-name">${loc.name}</span><span class="s-cat">${cat.label}</span>`;
+    d.addEventListener('click', () => {
+      searchDropdown.style.display = 'none';
+      searchInput.value = loc.name;
+      focusLocation(loc.id);
+    });
+    searchDropdown.appendChild(d);
+  });
+});
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.header-search')) searchDropdown.style.display = 'none';
+});
+
+// ═══════════════════════════════════════════════════════════
+//  FOCUS
+// ═══════════════════════════════════════════════════════════
+
+function focusLocation(id) {
+  const loc = LOCATIONS.find(l => l.id === id);
+  if (!loc) return;
+  if (!map.hasLayer(layerGroups[loc.category])) {
+    map.addLayer(layerGroups[loc.category]);
+    const cb = document.getElementById('lc-' + loc.category);
+    if (cb) { cb.checked = true; cb.closest('.layer-toggle').classList.add('on'); }
+  }
+  map.setView([loc.lat, loc.lng], 17, { animate: true });
+  setTimeout(() => { loc._marker.openPopup(); showInfo(loc.id); }, 400);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  GEOJSON BOUNDARY (embedded — works without a local server)
+// ═══════════════════════════════════════════════════════════
+
+const BARANGAY_GEOJSON = {"type":"FeatureCollection","features":[{"type":"Feature","properties":{"name":"Pago","municipality":"Tanauan","province":"Leyte"},"geometry":{"type":"MultiPolygon","coordinates":[[[[125.009983767492855,11.101610832491096],[125.009535766892142,11.101447832581542],[125.009427951744613,11.101241186498642],[125.00878025005386,11.10141783233045],[125.008648250081521,11.101432832210312],[125.008648163886605,11.10143267370292],[125.008646767500139,11.101432832155984],[125.008323249166054,11.100838717583548],[125.008246250058278,11.100906831972143],[125.008245421534625,11.100906253592317],[125.008244767479184,11.100906831915376],[125.007140852286085,11.100139577804738],[125.007006250686871,11.100408832368521],[125.007005108985112,11.100407957791935],[125.00700476719409,11.100408832311304],[125.005838766908383,11.099515831944702],[125.004860035382933,11.098300805974027],[125.00460425079963,11.098709831792254],[125.003190250360262,11.099844832143093],[125.0027842507629,11.099917832168279],[125.002128250628218,11.100656831841754],[125.002127089544501,11.100656468969321],[125.00212676712988,11.100656831760707],[125.001807541705389,11.100557073708512],[125.001550250763799,11.100644832167236],[125.001629249930517,11.1010438321736],[125.001102250502001,11.101312831938412],[125.001086250634046,11.101265832516551],[125.000578254420063,11.101562648901867],[125.000747423199272,11.102139226432541],[125.000958933278213,11.102939678740212],[125.000865250301686,11.10302183249145],[125.000590016832717,11.104019027994251],[124.999059913926985,11.102915040484973],[124.998798250687244,11.103296832391269],[124.998718250771319,11.103257832156322],[124.998515250084438,11.103494832356924],[124.998356250473037,11.103462831759485],[124.998160250168425,11.103652832281373],[124.998431250538772,11.10411783175547],[124.998446250111613,11.104477832344983],[124.998200250690289,11.104835832219011],[124.997451250105797,11.105263831823564],[124.99715425009687,11.105311832368104],[124.996811250600729,11.105266831750603],[124.995985250384393,11.105127832417759],[124.995527250538004,11.105239832478375],[124.995526250178287,11.105293832569219],[124.995441250329648,11.106097832402956],[124.99572325053046,11.106079832360004],[124.995551249926024,11.106641832015752],[124.995587250592308,11.106654832536986],[124.996187250293033,11.106861832392397],[124.996468250451628,11.107629831852414],[124.995762250374128,11.108287832129756],[124.995824250230172,11.108746832122643],[124.995944250461591,11.108694832299985],[124.996000250191869,11.109154831899144],[124.995862250479561,11.109192832488938],[124.995926250048853,11.109929831745907],[124.995872249998371,11.109959831810448],[124.995924249938696,11.11010583187675],[124.995419250178912,11.110268831796954],[124.994688250368782,11.110618832123164],[124.994526250353204,11.110362832416707],[124.994330250730584,11.110177831967988],[124.994165250258177,11.110370832526273],[124.994427250102703,11.110729832511204],[124.994532250823681,11.110728831974381],[124.994519250633914,11.111035831739475],[124.994657250486085,11.111152832215771],[124.994717250338056,11.111132831974235],[124.995214250154618,11.111380831861744],[124.995351250053247,11.111226831876607],[124.995287250167223,11.111179832226913],[124.99575725026709,11.110902832596654],[124.995875250535946,11.11135283252966],[124.995973249986733,11.111330831888424],[124.996018250210838,11.112159832083952],[124.996618250808794,11.112197832031129],[124.996808250393471,11.111804832269238],[124.997046250430301,11.111910831895692],[124.997100250551043,11.111774832436893],[124.997581250693983,11.112025831920928],[124.997649250195948,11.111927831749648],[124.998073641325462,11.112213640425262],[124.998162250230308,11.111804832014098],[124.998479250178235,11.111611832438374],[124.998626250219473,11.11159783205594],[124.998596249998087,11.110896831869209],[124.998710250234637,11.110878832262278],[124.999028250013893,11.11101183208195],[124.99924025019844,11.111430832244755],[124.99989825005683,11.111897832543733],[125.000669250021886,11.111866832611559],[125.001147250600198,11.111584832321304],[125.001889250726961,11.110680832118209],[125.002483250330314,11.111142832460105],[125.002956250281883,11.110879831848678],[125.003272250075,11.111249831782395],[125.003905250689598,11.110809831833565],[125.00382725081478,11.110579832369888],[125.004930250214016,11.110503832494109],[125.004915250419018,11.110819832384646],[125.005835250172439,11.110606831832174],[125.005657250677189,11.110156832330697],[125.005912250043124,11.109998832414199],[125.006051250825436,11.110259832403463],[125.006450250273588,11.109968831914534],[125.006805250071892,11.110214832194769],[125.007011250628238,11.109920831837208],[125.007204250593048,11.109845832581151],[125.007278250615556,11.10977083244617],[125.007408250420553,11.109834832056816],[125.007451250470496,11.109625831942809],[125.007582250619564,11.109613832278248],[125.00762725064709,11.109959832561559],[125.008016250657604,11.109823832301339],[125.008059250831792,11.109805832118955],[125.00811025024008,11.109889832533476],[125.008281250580467,11.110103832100755],[125.008958250500825,11.109763831742896],[125.009200249973532,11.109495832214494],[125.009564250752959,11.109476832040555],[125.010105250148072,11.109433831865264],[125.010330251818345,11.109388843537253],[125.010525518289398,11.109362947584696],[125.011043400398435,11.109237264405232],[125.011045251709376,11.109236844386997],[125.011283247766954,11.10789484459846],[125.011208253104527,11.107704842314178],[125.011520249727468,11.107419844653633],[125.011813245887282,11.106911843250225],[125.011705253340423,11.106678842852778],[125.012256249590564,11.106897844078087],[125.012079254138342,11.106323844811039],[125.011936239132481,11.106039652045189],[125.011903252572964,11.105601843640724],[125.012042539905323,11.105621685591997],[125.012116215445886,11.105636735168881],[125.012228525721156,11.105648640058059],[125.012316187647016,11.105652529949417],[125.012388031457562,11.105640228474302],[125.012258680060341,11.104731808953842],[125.01229025258813,11.104506834352923],[125.012395252368307,11.104223833570988],[125.012679252510608,11.104343833569246],[125.012659252295066,11.104081833747165],[125.012402252228284,11.104023834373313],[125.012130251827216,11.103976833926195],[125.012132252264038,11.103776833764362],[125.012455252482752,11.103646833814583],[125.01247225176499,11.103545834242992],[125.012020252141426,11.103645834313452],[125.012085252523107,11.103521833963146],[125.012130251867731,11.103484834140794],[125.012100252508432,11.103402833528156],[125.012382252345631,11.10331583384176],[125.012338251819514,11.103184833786111],[125.012124252621746,11.103263834379998],[125.012148252540015,11.102967834002667],[125.012185252004713,11.102948834075079],[125.012180252137426,11.102865833939076],[125.01218425209575,11.102716834195322],[125.012107251763183,11.102565833994339],[125.01202525138099,11.102516833284451],[125.011392071164224,11.10325497675845],[125.010840949631273,11.103360632070078],[125.010612399839388,11.103736633340599],[125.010413340343206,11.103825104227781],[125.009848109675104,11.1034122400876],[125.009823534428676,11.103228540120467],[125.010682439291813,11.102193922245386],[125.010748792457207,11.101961686166534],[125.010697250005435,11.101739832452241],[125.009983767492855,11.101610832491096]]]]}}]};
+
+const CATEGORY_COLORS = {};
+CATEGORIES.forEach(c => { CATEGORY_COLORS[c.id] = c.color; });
+
+L.geoJSON(BARANGAY_GEOJSON, {
+  style: feature => {
+    const cat = feature.properties.category;
+    if (feature.properties.type === 'boundary' || !cat) {
+      return { color: '#00d4aa', weight: 2.5, fillOpacity: .05, fillColor: '#00d4aa', dashArray: '5,4' };
+    }
+    const color = CATEGORY_COLORS[cat] || '#aaa';
+    return { color: color, weight: 1.8, fillOpacity: .25, fillColor: color };
+  },
+  onEachFeature: (feature, layer) => {
+    if (feature.properties.type === 'boundary') return;
+    const name = feature.properties.name;
+    layer.bindTooltip(name, { permanent: false, direction: 'top', className: 'geojson-tooltip' });
+    layer.on('click', () => {
+      const loc = LOCATIONS.find(l => l.name === name);
+      if (loc) focusLocation(loc.id);
+    });
+  }
+}).addTo(map);
+
+
+// ═══════════════════════════════════════════════════════════
+//  HIDE LOADER
+// ═══════════════════════════════════════════════════════════
+
+setTimeout(() => document.getElementById('loader').classList.add('done'), 600);
+window.addEventListener('load', () => document.getElementById('loader').classList.add('done'));
+</script>
+</body>
+</html>
